@@ -247,6 +247,31 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
 }
 .toast button { border: 0; background: transparent; color: var(--lamp); font-weight: 700; padding: 6px 4px; }
 
+.top-right { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.sync {
+  border: 0; background: transparent; color: #CFC3E0;
+  font-size: 12px; padding: 6px 4px; text-align: right;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px;
+}
+.sync.err { color: var(--lamp); font-weight: 700; }
+.mono { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+.field textarea.mono { min-height: 70px; }
+.choice { margin-top: 4px; padding: 12px; border-radius: 12px; background: var(--bg); }
+.choice p { margin-bottom: 10px; color: var(--ink); }
+.sheet-actions.stack { flex-direction: column; }
+
+/* Tablet and PC: keep the list a comfortable reading width in the middle of the screen */
+@media (min-width: 760px) {
+  .top > *, #list { max-width: 720px; margin-left: auto; margin-right: auto; }
+  .banner { max-width: 704px; margin: 8px auto 0; }
+  .bar { padding-left: calc((100% - 704px) / 2); padding-right: calc((100% - 704px) / 2); }
+  .sheet { width: 100%; max-width: 560px; margin-left: auto; margin-right: auto; }
+  .scrim:not(.is-top) .sheet { border-radius: 22px; margin-bottom: 16px; }
+  .scrim.is-top .sheet { margin-left: auto; margin-right: auto; }
+  .toast { max-width: 560px; margin: 0 auto; }
+  .sync { max-width: 320px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
@@ -258,9 +283,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
 <header class="top">
   <div class="top-row">
     <h1>Watchlist</h1>
-    <button class="icon-btn" id="menuBtn" aria-label="More options">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
-    </button>
+    <div class="top-right">
+      <button class="sync" id="syncLine" type="button"></button>
+      <button class="icon-btn" id="menuBtn" aria-label="More options">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>
+    </div>
   </div>
   <div class="meta"><span class="week" id="week"></span><span class="tally" id="tally"></span></div>
   <div class="progress" aria-hidden="true"><i id="bar"></i></div>
@@ -325,7 +353,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
 <div class="scrim" id="menuScrim" hidden>
   <div class="sheet">
     <h3>More</h3>
-    <p>Your list is saved on this iPhone. Keep a backup if you would hate to retype it.</p>
+    <p id="menuNote"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-quiet" id="syncSetupBtn">Sync with GitHub</button>
+    </div>
     <div class="sheet-actions">
       <button type="button" class="btn btn-quiet" id="backupBtn">Back up or restore</button>
     </div>
@@ -335,6 +366,37 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
     <div class="sheet-actions">
       <button type="button" class="btn btn-primary" data-close>Done</button>
     </div>
+  </div>
+</div>
+
+<!-- Sync with GitHub -->
+<div class="scrim is-top" id="syncScrim" hidden>
+  <div class="sheet">
+    <h3>Sync with GitHub</h3>
+    <p>Your Watchlist is kept in your private GitHub repo <b id="repoName"></b>, so your iPhone and tablet see and edit the same list. Use the same Watchlist token on each device.</p>
+    <div id="syncConnect">
+      <label class="field"><span>This device is</span><input id="sDevice" type="text" placeholder="iPhone or tablet"></label>
+      <div class="picks" id="devicePicks"></div>
+      <label class="field"><span>GitHub token (starts github_pat_)</span><textarea id="sToken" class="mono" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
+      <details><summary>Data repo (advanced)</summary>
+        <label class="field" style="margin-top:10px"><span>Owner</span><input id="sOwner" type="text" autocapitalize="off"></label>
+        <label class="field"><span>Repo</span><input id="sRepo" type="text" autocapitalize="off"></label>
+      </details>
+      <div class="sheet-actions"><button type="button" class="btn btn-quiet" data-close>Cancel</button><button type="button" class="btn btn-primary" id="connectBtn">Connect</button></div>
+    </div>
+    <div id="syncChoose" class="choice" hidden>
+      <p id="chooseText"></p>
+      <div class="sheet-actions stack">
+        <button type="button" class="btn btn-primary" id="useRemoteBtn">Use the list from GitHub</button>
+        <button type="button" class="btn btn-quiet" id="useLocalBtn">Replace GitHub with this device's list</button>
+      </div>
+    </div>
+    <div id="syncConnected">
+      <p id="syncInfo"></p>
+      <div class="sheet-actions"><button type="button" class="btn btn-quiet" id="syncNowBtn">Sync now</button><button type="button" class="btn btn-primary" data-close>Done</button></div>
+      <div class="sheet-actions"><button type="button" class="btn btn-danger" id="disconnectBtn">Disconnect this device</button></div>
+    </div>
+    <p class="msg" id="syncMsg" role="status"></p>
   </div>
 </div>
 
@@ -380,7 +442,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
   var CHANNELS = ['BBC', 'ITV', 'C4', 'C5', 'U', 'Now', 'Prime', 'Disney', 'Radio', 'Podcast', 'CloudBeats', 'BorrowBox'];
   var HUES = { itv: 188, c4: 268, c5: 345, u: 24, now: 158, prime: 212, disney: 236, radio: 44, podcast: 300, goalhanger: 300, cloudbeats: 200, borrowbox: 130 };
 
-  // First-run list. After that the list lives on the phone and this is ignored.
+  // First-run list. After that the list lives on the device (and on GitHub once synced) and this is ignored.
   var SEED = {
     us: [
       ['Granite City', 'BBC'], ['Professor T', 'ITV'], ['Ludwig', 'BBC'], ['Chelsea Detective', 'U'],
@@ -405,7 +467,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
   };
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = load();
+  var DEFAULTS = { owner: 'hammondtimothy', repo: 'watchlist-data', path: 'watchlist.json', branch: 'main' };
+  var DEVICES = ['iPhone', 'Fire tablet', 'iPad', 'PC'];
+  var K = { cfg: 'wl_cfg', base: 'wl_base', sha: 'wl_sha', queue: 'wl_queue', ui: 'wl_ui', synced: 'wl_synced' };
+  var cfg, base, baseSha, queue, ui, lastSynced, state;
+  var syncState = { s: 'idle', msg: '' };
+  var pendingConnect = null;
   var editingId = null;
   var formSection = 'us';
   var undoState = null;
@@ -454,16 +521,175 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
     };
   }
 
-  function load() {
-    try {
-      var saved = clean(JSON.parse(localStorage.getItem(KEY)));
-      if (saved) return saved;
-    } catch (e) { /* fall through to a fresh list */ }
-    return seedState();
+  function loadKey(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* still works for this visit */ } }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function shared(d) { return { v: 1, weekStart: d.weekStart, items: d.items }; } // the part that is synced
+
+  cfg = loadKey(K.cfg, null);           // {token, device, owner, repo, path, branch}
+  base = loadKey(K.base, null);         // last copy confirmed on GitHub (or this device's list before sync)
+  baseSha = loadKey(K.sha, null);
+  queue = loadKey(K.queue, []);         // changes not yet saved to GitHub
+  ui = loadKey(K.ui, null);             // which lists are folded away: this device only
+  lastSynced = loadKey(K.synced, null);
+  if (!base) {
+    // First run of this version: carry on from the list already on this device (or start from the seed list)
+    var old = null;
+    try { old = clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { old = null; }
+    base = shared(old || seedState());
+    if (!ui) ui = { closed: old ? old.closed : {} };
+    store(K.base, base);
+  }
+  if (!ui) ui = { closed: {} };
+  state = derive();
+
+  /* ---------- every change is a small "op", replayed on top of the latest GitHub copy ---------- */
+  function byId(d, id) { for (var i = 0; i < d.items.length; i++) if (d.items[i].id === id) return d.items[i]; return null; }
+  function applyOp(d, op) {
+    var it;
+    switch (op.t) {
+      case 'add': if (!byId(d, op.item.id)) d.items.push(clone(op.item)); break;
+      case 'set': it = byId(d, op.id); if (it) { it.title = op.f.title; it.channel = op.f.channel; it.note = op.f.note; } break;
+      case 'tick': it = byId(d, op.id); if (it && !isQueue(it.section)) { it.done = op.on; it.doneAt = op.on ? op.at : 0; } break;
+      case 'move':
+        it = byId(d, op.id);
+        if (it) {
+          d.items = d.items.filter(function (i) { return i.id !== op.id; });
+          it.section = op.to;
+          if (isQueue(op.to)) { it.done = false; it.doneAt = 0; }
+          d.items.push(it);
+        }
+        break;
+      case 'del': d.items = d.items.filter(function (i) { return i.id !== op.id; }); break;
+      case 'nudge': {
+        it = byId(d, op.id);
+        if (!it) break;
+        var q = d.items.filter(function (i) { return i.section === it.section; });
+        var at = q.indexOf(it), to = at + op.dir;
+        if (to < 0 || to >= q.length) break;
+        var a = d.items.indexOf(q[at]), b = d.items.indexOf(q[to]);
+        d.items[a] = q[to]; d.items[b] = q[at];
+        break;
+      }
+      case 'week': // New week: clear ticks made before this moment, so a tick made later on another device survives
+        d.items.forEach(function (i) { if (i.done && i.doneAt <= op.at) { i.done = false; i.doneAt = 0; } });
+        d.weekStart = op.ws;
+        break;
+      case 'roll': // quiet change of week label when nothing is ticked anywhere
+        if (op.ws > d.weekStart && !d.items.some(function (i) { return i.done; })) d.weekStart = op.ws;
+        break;
+      case 'replace': d.items = clone(op.d.items); d.weekStart = op.d.weekStart; break;
+    }
+    return d;
+  }
+  function derive() {
+    var d = clean(queue.reduce(function (acc, op) { return applyOp(acc, op); }, clone(base))) || clean(seedState());
+    d.closed = ui.closed;
+    return d;
+  }
+  var syncTimer = null;
+  function commit(ops) {
+    if (!Array.isArray(ops)) ops = [ops];
+    ops.forEach(function (op) { op.at = op.at || Date.now(); queue.push(op); });
+    store(K.queue, queue);
+    state = derive();
+    save();
+    if (cfg) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1200); }
+    renderSync();
+  }
+  function save() {
+    store(K.ui, ui);
+    // Keep a plain copy too, as before, so an older version of the app would still find the list
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* list still works for this visit */ }
   }
 
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* list still works for this visit */ }
+  /* ---------- GitHub sync (private data repo; the same Watchlist token on each device) ---------- */
+  function b64enc(str) { return btoa(unescape(encodeURIComponent(str))); }
+  function b64dec(str) { return decodeURIComponent(escape(atob(str.replace(/\n/g, '')))); }
+  function apiUrl(c) { c = c || cfg; return 'https://api.github.com/repos/' + c.owner + '/' + c.repo + '/contents/' + encodeURIComponent(c.path); }
+  function headers(c) { c = c || cfg; return { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }; }
+
+  function pull(c) {
+    c = c || cfg;
+    return fetch(apiUrl(c) + '?ref=' + encodeURIComponent(c.branch || 'main') + '&t=' + Date.now(), { cache: 'no-store', headers: headers(c) }).then(function (r) {
+      if (r.status === 404) return { missing: true };
+      if (r.status === 401) throw new Error('GitHub token not accepted. Make a new one and reconnect.');
+      if (r.status === 403) throw new Error('The token has no access to ' + c.repo + '.');
+      if (!r.ok) throw new Error('GitHub error ' + r.status);
+      return r.json().then(function (j) {
+        var d = clean(JSON.parse(b64dec(j.content)));
+        if (!d) throw new Error('The file on GitHub is not a Watchlist.');
+        var raw = JSON.parse(b64dec(j.content));
+        return { data: shared(d), sha: j.sha, by: raw.updatedBy || '', when: raw.updated || '' };
+      });
+    });
+  }
+  function describe(ops) {
+    var words = { add: 'add', set: 'edit', tick: 'tick', move: 'move', del: 'remove', nudge: 'reorder', week: 'new week', roll: 'new week', replace: 'restore list' };
+    if (!ops.length) return 'create Watchlist';
+    var o = ops[ops.length - 1];
+    var w = words[o.t] || o.t;
+    if (o.t === 'tick' && !o.on) w = 'untick';
+    return w + (ops.length > 1 ? ' (+' + (ops.length - 1) + ' more)' : '');
+  }
+  function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+
+  var syncing = false, syncAgain = false;
+  async function sync() {
+    if (!cfg || !cfg.token) return;
+    if (syncing) { syncAgain = true; return; }
+    syncing = true; setSync('syncing');
+    try {
+      for (var attempt = 0; attempt < 5; attempt++) {
+        var remote = await pull();
+        var n = queue.length;
+        if (n === 0 && !remote.missing) {
+          base = remote.data; baseSha = remote.sha; store(K.base, base); store(K.sha, baseSha);
+          break;
+        }
+        var start = remote.missing ? clone(base) : remote.data;
+        var next = shared(clean(queue.slice(0, n).reduce(function (d, op) { return applyOp(d, op); }, clone(start))));
+        var file = { v: 1, app: 'watchlist', updated: new Date().toISOString(), updatedBy: cfg.device || 'device', weekStart: next.weekStart, items: next.items };
+        var body = { message: (cfg.device || 'device') + ': ' + describe(queue.slice(0, n)), content: b64enc(JSON.stringify(file, null, 1)), branch: cfg.branch || 'main' };
+        if (!remote.missing) body.sha = remote.sha;
+        var r = await fetch(apiUrl(), { method: 'PUT', headers: Object.assign({}, headers(), { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+        if (r.status === 409 || r.status === 422) { await wait(400 + Math.random() * 600); continue; } // the other device saved first: try again on top of it
+        if (r.status === 401) throw new Error('GitHub token not accepted. Make a new one and reconnect.');
+        if (r.status === 403) throw new Error('The token cannot save to ' + cfg.repo + '. It needs Contents: Read and write.');
+        if (!r.ok) throw new Error('Could not save to GitHub (' + r.status + ')');
+        var j = await r.json();
+        base = next; baseSha = j.content.sha;
+        queue = queue.slice(n);
+        store(K.base, base); store(K.sha, baseSha); store(K.queue, queue);
+        if (queue.length === 0) break;
+      }
+      lastSynced = new Date().toISOString(); store(K.synced, lastSynced);
+      setSync(queue.length ? 'pending' : 'ok');
+    } catch (e) {
+      setSync(navigator.onLine === false || e instanceof TypeError ? 'offline' : 'error', e.message);
+    } finally {
+      syncing = false;
+      state = derive(); save();
+      if (!editingOpen()) render(false);
+      if (syncAgain) { syncAgain = false; setTimeout(sync, 300); }
+    }
+  }
+  function editingOpen() { return !$('formScrim').hidden; }
+  function setSync(st, msg) { syncState = { s: st, msg: msg || '' }; renderSync(); }
+  function syncText() {
+    if (!cfg) return 'On this device only';
+    var st = syncState.s;
+    if (st === 'syncing') return 'Syncing…';
+    if (st === 'error') return '⚠︎ ' + syncState.msg;
+    if (st === 'offline') return queue.length ? 'Offline, will upload later' : 'Offline';
+    if (queue.length) return 'Changes waiting to upload';
+    if (lastSynced) return 'Synced ' + new Date(lastSynced).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return 'Connected';
+  }
+  function renderSync() {
+    var b = $('syncLine');
+    b.textContent = cfg ? syncText() : 'Not synced';
+    b.className = 'sync' + (syncState.s === 'error' ? ' err' : '');
   }
 
   /* ---------- rendering ---------- */
@@ -516,7 +742,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
       head.appendChild(el('span', 'left', rows.length === 0 ? '' : queue ? rows.length + ' waiting' : left === 0 ? 'All ticked' : left + ' to go'));
       head.insertAdjacentHTML('beforeend', CHEV_SVG);
       head.addEventListener('click', function () {
-        state.closed[s.id] = !state.closed[s.id];
+        ui.closed[s.id] = !ui.closed[s.id];
+        state.closed = ui.closed;
         save(); render(false);
       });
       group.appendChild(head);
@@ -599,8 +826,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
       : done === total ? 'All ' + total + ' ticked'
       : done + ' ticked, ' + (total - done) + ' to go';
 
-    var newWeek = mondayOf(new Date()) > state.weekStart;
-    if (newWeek && done === 0) { state.weekStart = mondayOf(new Date()); save(); return renderHeader(); }
+    var thisWeek = mondayOf(new Date());
+    var newWeek = thisWeek > state.weekStart;
+    var anyTicked = state.items.some(function (i) { return i.done; });
+    if (newWeek && !anyTicked) { commit({ t: 'roll', ws: thisWeek }); return renderHeader(); }
     $('banner').hidden = !newWeek;
   }
 
@@ -611,9 +840,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
   function toggle(id) {
     var item = find(id);
     if (!item) return;
-    item.done = !item.done;
-    item.doneAt = item.done ? Date.now() : 0;
-    save(); render(true);
+    commit({ t: 'tick', id: id, on: !item.done });
+    render(true);
   }
 
   // Ordered lists only: swap a programme with its neighbour in the same list to change the running order.
@@ -624,15 +852,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
     var at = q.map(function (i) { return i.id; }).indexOf(id);
     var to = at + dir;
     if (at < 0 || to < 0 || to >= q.length) return;
-    var a = state.items.indexOf(q[at]), b = state.items.indexOf(q[to]);
-    state.items[a] = q[to]; state.items[b] = q[at];
-    save(); render(true, id);
+    commit({ t: 'nudge', id: id, dir: dir });
+    render(true, id);
   }
 
   function startNewWeek() {
-    state.items.forEach(function (i) { i.done = false; i.doneAt = 0; });
-    state.weekStart = mondayOf(new Date());
-    save(); render(false);
+    commit({ t: 'week', ws: mondayOf(new Date()) });
+    render(false);
     window.scrollTo(0, 0);
   }
 
@@ -671,15 +897,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
   function moveEditing(sectionId) {
     var item = find(editingId);
     if (!item) return;
-    undoState = JSON.stringify(state);
+    undoState = JSON.stringify(shared(state));
     var title = $('fTitle').value.trim();
-    if (title) { item.title = title; item.channel = $('fChannel').value.trim(); item.note = $('fNote').value.trim(); }
-    item.section = sectionId;
-    if (isQueue(sectionId)) { item.done = false; item.doneAt = 0; }
-    state.items = state.items.filter(function (i) { return i.id !== item.id; });
-    state.items.push(item);
-    state.closed[sectionId] = false;
-    save(); hideAll(); render(false);
+    var ops = [];
+    if (title) ops.push({ t: 'set', id: item.id, f: { title: title, channel: $('fChannel').value.trim(), note: $('fNote').value.trim() } });
+    ops.push({ t: 'move', id: item.id, to: sectionId });
+    ui.closed[sectionId] = false;
+    commit(ops);
+    item = find(item.id) || item;
+    hideAll(); render(false);
     var name = SECTIONS.filter(function (s) { return s.id === sectionId; })[0].name;
     toast('Moved ' + item.title + ' to ' + name);
     var row = document.querySelector('.row[data-id="' + item.id + '"]');
@@ -713,24 +939,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
     var channel = $('fChannel').value.trim();
     var note = $('fNote').value.trim();
     if (editingId) {
-      var item = find(editingId);
-      if (item) {
-        item.title = title; item.channel = channel; item.note = note; item.section = formSection;
-        if (isQueue(formSection)) { item.done = false; item.doneAt = 0; }
-      }
+      if (find(editingId)) commit({ t: 'set', id: editingId, f: { title: title, channel: channel, note: note } });
     } else {
-      state.items.push({ id: uid(), section: formSection, title: title, channel: channel, note: note, done: false, doneAt: 0 });
-      state.closed[formSection] = false;
+      ui.closed[formSection] = false;
+      commit({ t: 'add', item: { id: uid(), section: formSection, title: title, channel: channel, note: note, done: false, doneAt: 0 } });
     }
-    save(); hideAll(); render(false);
+    hideAll(); render(false);
   }
 
   function removeEditing() {
     var item = find(editingId);
     if (!item) return;
-    undoState = JSON.stringify(state);
-    state.items = state.items.filter(function (i) { return i.id !== item.id; });
-    save(); hideAll(); render(false);
+    undoState = JSON.stringify(shared(state));
+    commit({ t: 'del', id: item.id });
+    hideAll(); render(false);
     toast('Removed ' + item.title);
   }
 
@@ -765,7 +987,111 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
   }
   $('weekConfirm').addEventListener('click', function () { hideAll(); startNewWeek(); });
 
-  $('menuBtn').addEventListener('click', function () { show('menuScrim'); });
+  $('menuBtn').addEventListener('click', function () {
+    $('menuNote').textContent = cfg
+      ? 'Synced through GitHub as “' + (cfg.device || 'device') + '”. ' + syncText() + '.'
+      : 'Your list is only on this device at the moment. Sync with GitHub to use it on your tablet too and keep it safe.';
+    show('menuScrim');
+  });
+
+  /* ---------- sync setup ---------- */
+  function guessDevice() {
+    var ua = navigator.userAgent;
+    if (/Silk|KF[A-Z]{2,}/.test(ua)) return 'Fire tablet';
+    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/Windows|Macintosh|CrOS/.test(ua)) return 'PC';
+    return '';
+  }
+  function connectedInfo() { return 'This device (' + (cfg.device || 'unnamed') + ') is connected. ' + syncText() + '.'; }
+  function openSync() {
+    hideAll();
+    pendingConnect = null;
+    $('repoName').textContent = (cfg ? cfg.owner + '/' + cfg.repo : DEFAULTS.owner + '/' + DEFAULTS.repo);
+    $('syncConnect').hidden = !!cfg;
+    $('syncConnected').hidden = !cfg;
+    $('syncChoose').hidden = true;
+    $('syncMsg').textContent = '';
+    if (cfg) {
+      $('syncInfo').textContent = connectedInfo();
+    } else {
+      $('sOwner').value = DEFAULTS.owner; $('sRepo').value = DEFAULTS.repo; $('sToken').value = '';
+      $('sDevice').value = guessDevice();
+      renderDevicePicks();
+    }
+    show('syncScrim');
+  }
+  function renderDevicePicks() {
+    var c = $('devicePicks'); c.textContent = '';
+    DEVICES.forEach(function (n) {
+      var b = el('button', 'pick' + ($('sDevice').value === n ? ' is-on' : ''), n);
+      b.type = 'button';
+      b.addEventListener('click', function () { $('sDevice').value = n; renderDevicePicks(); });
+      c.appendChild(b);
+    });
+  }
+  function sameList(a, b) {
+    function key(d) { return JSON.stringify(d.items.map(function (i) { return [i.section, i.title, i.channel, i.note]; })); }
+    return key(a) === key(b);
+  }
+  function finishConnect(c, r, useLocal) {
+    cfg = c; store(K.cfg, cfg);
+    if (r.missing) {
+      // First device to connect: this device's list goes up to GitHub as it stands
+      base = shared(state); baseSha = null; queue = [];
+    } else if (useLocal) {
+      base = r.data; baseSha = r.sha; queue = [{ t: 'replace', d: shared(state), at: Date.now() }];
+    } else {
+      base = r.data; baseSha = r.sha; queue = [];
+    }
+    store(K.base, base); store(K.sha, baseSha); store(K.queue, queue);
+    state = derive(); save(); render(false);
+    $('syncChoose').hidden = true;
+    $('syncMsg').textContent = r.missing ? 'Connected. Saving your list to GitHub…' : 'Connected.';
+    return sync().then(function () {
+      $('syncMsg').textContent = syncState.s === 'error' ? syncState.msg
+        : r.missing ? 'Connected. Your list is now saved on GitHub. Connect your other device with the same token.'
+        : 'Connected. This device now shows the same list as your other devices.';
+      $('syncConnect').hidden = true; $('syncConnected').hidden = false;
+      $('syncInfo').textContent = connectedInfo();
+    });
+  }
+  async function connect() {
+    var c = { token: $('sToken').value.trim(), device: $('sDevice').value.trim() || 'device',
+              owner: $('sOwner').value.trim() || DEFAULTS.owner, repo: $('sRepo').value.trim() || DEFAULTS.repo,
+              path: DEFAULTS.path, branch: DEFAULTS.branch };
+    if (!c.token) { $('syncMsg').textContent = 'Paste the token first.'; return; }
+    $('syncMsg').textContent = 'Checking…';
+    try {
+      var r = await pull(c);
+      if (r.missing || sameList(r.data, state)) { await finishConnect(c, r, false); return; }
+      // GitHub already holds a different list (probably saved from your other device): ask which to keep
+      pendingConnect = { c: c, r: r };
+      var when = r.when ? new Date(r.when).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      $('chooseText').textContent = 'GitHub already has a Watchlist of ' + r.data.items.length + ' programmes' +
+        (r.by ? ', last saved from ' + r.by : '') + (when ? ' on ' + when : '') + '. This device has a different list of ' +
+        state.items.length + '. Which list should this device use?';
+      $('syncConnect').hidden = true;
+      $('syncChoose').hidden = false;
+      $('syncMsg').textContent = '';
+    } catch (e) {
+      $('syncMsg').textContent = e instanceof TypeError ? 'Could not reach GitHub. Check the internet connection and try again.' : e.message;
+    }
+  }
+  function disconnect() {
+    if (!confirm('Disconnect this device? Your Watchlist stays safe on GitHub. This device keeps its own copy until you reconnect.')) return;
+    if (queue.length && !confirm(queue.length + ' changes have not uploaded yet and will stay on this device only. Disconnect anyway?')) return;
+    cfg = null; localStorage.removeItem(K.cfg); localStorage.removeItem(K.sha); baseSha = null;
+    setSync('idle'); hideAll(); render(false);
+  }
+  $('syncLine').addEventListener('click', openSync);
+  $('syncSetupBtn').addEventListener('click', openSync);
+  $('sDevice').addEventListener('input', renderDevicePicks);
+  $('connectBtn').addEventListener('click', connect);
+  $('useRemoteBtn').addEventListener('click', function () { if (pendingConnect) finishConnect(pendingConnect.c, pendingConnect.r, false); pendingConnect = null; });
+  $('useLocalBtn').addEventListener('click', function () { if (pendingConnect) finishConnect(pendingConnect.c, pendingConnect.r, true); pendingConnect = null; });
+  $('syncNowBtn').addEventListener('click', function () { sync().then(function () { $('syncInfo').textContent = connectedInfo(); }); });
+  $('disconnectBtn').addEventListener('click', disconnect);
   $('backupBtn').addEventListener('click', function () {
     hideAll();
     $('backupText').value = JSON.stringify({ v: 1, weekStart: state.weekStart, items: state.items });
@@ -783,14 +1109,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
     var parsed = null;
     try { parsed = clean(JSON.parse($('backupText').value)); } catch (e) { parsed = null; }
     if (!parsed) { $('backupMsg').textContent = 'That text is not a Watchlist backup. Paste the whole backup and try again.'; return; }
-    parsed.closed = state.closed;
-    state = parsed;
-    save(); render(false);
+    commit({ t: 'replace', d: shared(parsed) });
+    render(false);
     $('backupMsg').textContent = 'Restored ' + state.items.length + ' programmes.';
   });
 
   $('toastUndo').addEventListener('click', function () {
-    if (undoState) { state = clean(JSON.parse(undoState)) || state; undoState = null; save(); render(false); }
+    if (undoState) { var back = clean(JSON.parse(undoState)); undoState = null; if (back) { commit({ t: 'replace', d: shared(back) }); render(false); } }
     $('toast').hidden = true;
   });
 
@@ -800,10 +1125,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-
     });
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideAll(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) renderHeader(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { renderHeader(); if (cfg) sync(); } });
+  window.addEventListener('online', function () { if (cfg) sync(); });
 
   render(false);
   save();
+  renderSync();
+  if (cfg) sync();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(function () {});
